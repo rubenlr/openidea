@@ -2209,6 +2209,11 @@ export const commands = {
 	pluginNetSettingHost: (id: string, setting: string, value: string) => typedError<string, IdeError>(__TAURI_INVOKE("plugin_net_setting_host", { id, setting, value })),
 	/**  Parses one batch of an owned test configuration's output. */
 	pluginParseTestResults: (config: string, chunk: string) => typedError<PluginTestEvent[] | null, IdeError>(__TAURI_INVOKE("plugin_parse_test_results", { config, chunk })),
+	/**  Search within an open picker, cancel a superseded query, or finish the session. */
+	pluginPickerAction: (promptId: string, action: PickerAction) => typedError<{
+	items: PickItem[],
+	next: string | null,
+} | null, IdeError>(__TAURI_INVOKE("plugin_picker_action", { promptId, action })),
 	/**  Workbench events from this window (only the kinds of `plugin_event_kinds`). */
 	pluginPostEvents: (events: WorkbenchEvent[], editor: {
 	path: string,
@@ -16879,8 +16884,9 @@ export type MobilePairing = {
 export type MobileSettings = {
 	/**
 	 *  The relay URLs pairing tries, separated by commas or whitespace
-	 *  (`https://relay.example:3340`); defaults to the built-in relay. For a self-hosted
-	 *  relay, to cut latency or when the built-in one is unreachable. Takes effect on restart.
+	 *  (`https://relay.example:3340`); empty by default, which pairs through iroh's public
+	 *  relays only. Add a self-hosted relay to cut latency or when those are unreachable.
+	 *  Takes effect on restart.
 	 */
 	relayUrls?: string,
 };
@@ -17679,6 +17685,14 @@ export type PickItem = {
 	key: string,
 	label: string,
 	description: string | null,
+};
+
+/**  Only the window owning a search picker may drive its session. */
+export type PickerAction = { kind: "search"; request: number; text: string; cursor: string | null } | { kind: "cancel"; request: number } | { kind: "finish"; keys: string[] | null };
+
+export type PickerPage = {
+	items: PickItem[],
+	next: string | null,
 };
 
 /**  Per-command argv prefix and optional replacement working-directory arguments. */
@@ -18903,7 +18917,7 @@ export type PromoteAgentMemoryInput = {
  *  What a plugin asks the user (`ui.pick`, `ui.pick-many`, `ui.input`,
  *  `ui.input-multiline`, `ui.confirm`, `ui.message`).
  */
-export type Prompt = { kind: "quickPick"; title: string; items: PickItem[]; multiple: boolean; anchor: PickAnchor | null } | { kind: "input"; prompt: string; value: string | null; multiline: boolean } | { kind: "confirm"; title: string; message: string } | { kind: "message"; level: NotificationLevel; title: string; message: string } | { kind: "pickDirectory"; title: string; initial: string | null } | { kind: "pickFile"; title: string; save: boolean; name: string | null; filters: PluginFileFilter[] } | 
+export type Prompt = { kind: "quickPick"; title: string; items: PickItem[]; multiple: boolean; anchor: PickAnchor | null } | { kind: "searchPick"; title: string; items: PickItem[]; multiple: boolean } | { kind: "input"; prompt: string; value: string | null; multiline: boolean } | { kind: "confirm"; title: string; message: string } | { kind: "message"; level: NotificationLevel; title: string; message: string } | { kind: "pickDirectory"; title: string; initial: string | null } | { kind: "pickFile"; title: string; save: boolean; name: string | null; filters: PluginFileFilter[] } | 
 /**
  *  The host's own question under `net:ask` (never plugin-initiated): the
  *  plugin reached an HTTPS host its manifest does not list.
@@ -19246,6 +19260,15 @@ export type PythonStubLinks = {
 export type PythonSuppression = {
 	ids: string[],
 	range: Range,
+};
+
+/**  A user-defined Quick List (Appearance & Behavior › Quick Lists). */
+export type QuickList = {
+	id?: string,
+	name?: string,
+	description?: string,
+	/**  Action ids in display order, or `"-"` for a separator. */
+	actions?: string[],
 };
 
 /**  Color Scheme › Language Defaults › Rainbow brackets: which delimiters are coloured. */
@@ -21044,6 +21067,8 @@ export type Settings_Deserialize = {
 	scopes?: NamedScope[],
 	/**  Appearance & Behavior › File Colors. */
 	fileColors?: FileColorSettings,
+	/**  Appearance & Behavior › Quick Lists: user-defined popup menus of actions. */
+	quickLists?: QuickList[],
 	/**  Database › Query Execution, Languages & Frameworks › SQL Resolution Scopes. */
 	database?: DatabaseSettings_Deserialize,
 	/**  Settings › Settings Sync (global only, never synced itself). */
@@ -21131,6 +21156,8 @@ export type Settings_Serialize = {
 	scopes: NamedScope[],
 	/**  Appearance & Behavior › File Colors. */
 	fileColors: FileColorSettings,
+	/**  Appearance & Behavior › Quick Lists: user-defined popup menus of actions. */
+	quickLists: QuickList[],
 	/**  Database › Query Execution, Languages & Frameworks › SQL Resolution Scopes. */
 	database: DatabaseSettings_Serialize,
 	/**  Settings › Settings Sync (global only, never synced itself). */
